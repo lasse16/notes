@@ -1,49 +1,63 @@
 # Agent Instructions
 
 This repository is a personal knowledge base managed with [zk](https://github.com/zk-org/zk).
-It follows the OpenKnowledge format: every note is a Markdown file with a YAML frontmatter block followed by a Markdown body.
+It follows the OpenKnowledge format:
+every note is a Markdown file with a YAML frontmatter block followed by a Markdown body.
 
-## Format
+## Format & Guardrails
 
-- All notes must start with YAML frontmatter (`---` delimited).
-- `type` is required in the frontmatter. Only use existing note types (`Note`, `Reference`, `GlossaryEntry`, `Website`, etc.); do not invent new types.
-- Other common frontmatter keys are `date` and `tags`.
-- The note body uses Markdown with `[[wikilink]]` syntax for internal links.
-- Use the templates in `.zk/templates/` as the format contract for each note type.
+- **Frontmatter required:** Every note must begin with `---` delimited YAML frontmatter.
+- **Strict `type` contract:** Only use existing note types (`Note`, `Reference`, `GlossaryEntry`, `Website`).
+  Never invent new `type` values.
+- **Template compliance:** Before creating any note, read the matching template in `.zk/templates/` (`note.md`, `reference.md`, `glossary.md`, `website.md`) or invoke the corresponding `just` recipe so required keys (`date`, `tags`, `type`) match the schema.
+- **Linking:** Use `[[wikilink]]` syntax for internal links (e.g., `[[references/llm-wiki-github]]`, `[[glossary/term]]`, or `[[top-level-note]]`).
 
-## Tooling
+## Tooling (`just` + `zk`)
 
-The `justfile` at the repository root defines aliases and shortcuts for common zk operations.
-Agents and skills should reuse those commands instead of re-implementing the underlying zk invocations.
+- The `justfile` at the repository root defines all approved `zk` recipes.
+- **Always prefer `just <recipe>`** over raw `zk` flags or ad-hoc shell pipelines for searching, listing orphans, checking broken links, and scaffolding notes.
+- Navigation and link graph queries are handled by `zk` (`notebook.db`).
+  Do not maintain a manual `index.md`.
 
 ## Structure
 
-This repository follows the three-layer architecture described in [[references/llm-wiki-github]]:
+1. **Raw sources (`references/`)** — Structured notes about external sources (`Reference`, `Website`).
+   Write-once during ingest; **never modify or delete** existing files in `references/` during `query` or `housekeep`.
+2. **The wiki (root `*.md` & `glossary/`)** — Synthesis notes (`Note`) at the repository root and entity/concept pages (`GlossaryEntry`) in `glossary/`.
+   This is the primary agent-maintained layer.
+3. **Audit trail (`log.md`)** — Append-only chronological record of `ingest` and `housekeep` runs (`YYYY-MM-DD HH:MM — [SKILL] summary`).
+4. **Schema (`AGENTS.md`)** — Conventions and skill contracts.
 
-1. **Raw sources** → `references/` — structured notes about external sources (articles, gists, websites). The LLM may write summaries here when ingesting, but these are treated as the source-of-truth layer and are not revised to reflect later synthesis.
-2. **The wiki** → top-level `.md` files — synthesis notes that compose and cross-reference content from `references/`. This is the primary LLM-maintained layer.
-3. **The schema** → `AGENTS.md` (this file) — conventions and workflows for the LLM.
+---
 
-Additional directories:
+## Skills (Strict Scope)
 
-- `glossary/` — `GlossaryEntry` notes; equivalent to entity/concept pages in the wiki layer.
-- `.zk/templates/` — note templates (e.g., `reference.md`, `glossary.md`, `website.md`).
-- `.agents/skills/` — specialized skills for this repository.
+### 1. `ingest`
 
-Navigation is handled by `zk` and its `notebook.db` index (replaces a manual `index.md`).
+- **Allowed writes:** Create new files in `references/`, create/update synthesis notes at root (`*.md`) and `glossary/*.md`, append to `log.md`.
+- **Forbidden:** Modifying or deleting existing `references/*.md` files.
+- **Procedure:**
+  1. Read `.zk/templates/` (or run the `just` creation recipe) to scaffold a `Reference` or `Website` note in `references/`.
+  2. Query existing related notes via `just` / `zk`.
+  3. Update relevant root `Note` pages and `glossary/` entries with `[[wikilink]]` cross-references and revised synthesis.
+  4. Append a one-line summary to `log.md`.
 
-## Workflows
+### 2. `query`
 
-### Ingest
+- **Allowed writes:** None by default (strictly read-only).
+  Only write a new root `Note` if `--save` is explicitly passed.
+- **Forbidden:** Modifying `references/`, `glossary/`, or existing root notes.
+- **Procedure:**
+  1. Run `just` search recipes to locate relevant root notes, `glossary/` entries, and `references/`.
+  2. Read matching files and synthesize a direct answer citing sources with `[[wikilink]]`.
+  3. If `--save` is enabled and the synthesis is reusable, create a new root `Note` using `.zk/templates/` and link its sources.
 
-When a new source arrives, create a `Reference` or `Website` note in `references/`, then update any relevant top-level wiki notes with new cross-references or revised synthesis.
-Use `[[wikilink]]` to link between notes.
+### 3. `housekeep` (Lint & Maintain)
 
-### Query
-
-Search with `zk` (see `justfile` for shortcuts), read relevant wiki pages, and synthesize an answer.
-If the answer is reusable, file it as a new top-level note.
-
-### Lint
-
-Periodically check for orphan pages, missing cross-references, stale claims, and concepts that deserve their own note.
+- **Allowed writes:** Root `*.md`, `glossary/*.md`, and `log.md`.
+- **Forbidden:** Modifying or deleting `references/*.md`.
+- **Procedure:**
+  1. Run `just` diagnostic recipes (orphans, broken links, backlinks, frontmatter validation).
+  2. Fix broken `[[wikilink]]` targets and missing reciprocal links.
+  3. Extract recurring unlinked concepts into `glossary/` (`GlossaryEntry`) or merge duplicate root notes.
+  4. Flag contradictory claims across notes in the final report (and `log.md`) rather than silently deleting conflicting facts.
