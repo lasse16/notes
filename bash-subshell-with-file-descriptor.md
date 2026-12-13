@@ -4,7 +4,7 @@ tags: [ bash ]
 type: Note
 ---
 
-# [[bash-bourne-again-shell|bash]] Subshell with file-descriptor
+# [[bash|Bash]] Subshell with file-descriptor
 
 Bash allows spawning subshells to run commands.
 If you want the output not via standard input, but a file-descriptor, use `<()`.
